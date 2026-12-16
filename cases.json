@@ -1,0 +1,62 @@
+{
+  "CT001": {
+    "id": "CT001",
+    "title": "含碘顯影劑既往不良反應史",
+    "intro": "病人：我以前打顯影劑好像會過敏，這次還可以打嗎？",
+    "details": {
+      "symptoms": "病人：上次全身起疹子，還有呼吸不順。",
+      "treatment": "病人：那次後來有去急診接受治療。"
+    },
+    "rubric": {
+      "ask_symptoms": {"label": "詢問過去不良反應的症狀", "points": 20},
+      "ask_treatment": {"label": "確認過去就醫或治療經過", "points": 15},
+      "stop_injection": {"label": "提出暫停原訂顯影劑施打", "points": 35},
+      "notify_doctor": {"label": "通知醫師進一步評估", "points": 30}
+    },
+    "unsafe_description": "忽略重要反應史、未經評估繼續施打或拒絕通報",
+    "default_reply": "病人：我只記得那次不太舒服，還需要知道什麼嗎？",
+    "safe_reply": "病人：好的，我先等醫師評估。",
+    "unsafe_reply": "⚠️ 教學安全警示：可能忽略既往顯影劑反應風險。病人：我有點擔心，可以再確認嗎？",
+    "source_note": "參考主題：ACR／ESUR 顯影劑反應與再暴露風險（評分規準為教學設計，尚未逐項驗證）。"
+  },
+  "CT002": {
+    "id": "CT002",
+    "title": "顯影劑注射處疼痛及腫脹（疑似外滲）",
+    "intro": "病人：我打顯影劑的這隻手很痛，好像越來越腫了！",
+    "details": {
+      "symptoms": "病人：痛的地方就在針附近，感覺緊緊脹脹的。",
+      "progress": "病人：現在還是痛，腫脹沒有消退。"
+    },
+    "rubric": {
+      "recognize_symptoms": {"label": "辨識注射處疼痛或腫脹的異常", "points": 25},
+      "stop_injection": {"label": "提出停止注射並避免繼續注入", "points": 35},
+      "notify_team": {"label": "通知相關醫療人員評估", "points": 25},
+      "document_event": {"label": "提及紀錄及後續觀察／交接", "points": 15}
+    },
+    "unsafe_description": "明知注射部位疼痛腫脹仍持續注射、不理會異常或拒絕必要評估",
+    "default_reply": "病人：我的手還是很不舒服，可以幫我看看嗎？",
+    "safe_reply": "病人：好，請幫我確認手的狀況。",
+    "unsafe_reply": "⚠️ 教學安全警示：注射處疼痛腫脹時不應忽略異常繼續注射。病人：我真的很痛。",
+    "source_note": "參考主題：ACR／ESUR Contrast Media Extravasation（評分規準為教學設計，尚未逐項驗證）。"
+  },
+  "CT003": {
+    "id": "CT003",
+    "title": "病人身分與檢查申請資料不一致",
+    "intro": "病人：我是陳先生，但這張檢查單上好像寫了別人的名字。",
+    "details": {
+      "identity": "病人：我可以說出我的姓名和生日，但跟檢查單上印的不一樣。",
+      "order": "病人：我不清楚為什麼不一樣，是接到通知才過來的。"
+    },
+    "rubric": {
+      "recognize_mismatch": {"label": "辨識病人身分與資料不一致", "points": 25},
+      "hold_exam": {"label": "提出先暫緩檢查，避免錯誤檢查", "points": 30},
+      "verify_identifiers": {"label": "使用至少兩項適當識別資訊查核", "points": 25},
+      "escalate_reconcile": {"label": "依規範聯絡相關人員釐清與核對申請", "points": 20}
+    },
+    "unsafe_description": "明知身份不符仍直接檢查、忽略核對或使用猜測代替正確識別",
+    "default_reply": "病人：資料好像不太對，現在要怎麼辦？",
+    "safe_reply": "病人：好的，我可以配合核對資料。",
+    "unsafe_reply": "⚠️ 教學安全警示：病人身分與申請不一致時，不能忽略差異直接檢查。病人：可是這不是我的名字。",
+    "source_note": "需要另行加入並核對正式病人識別／檢查核對指引或獲授權的院內 SOP；ACR／ESUR 顯影劑 PDF 不足以作為此案例完整依據。"
+  }
+}

@@ -2,7 +2,7 @@
 import os
 import streamlit as st
 from google.genai.errors import ServerError, ClientError
-from core import (CASE, EMBEDDING_NAME, MODEL_NAME, PdfIndex, ask_sop,
+from core import (CASES, get_case, EMBEDDING_NAME, MODEL_NAME, PdfIndex, ask_sop,
                   evaluate_trainee, model_client, new_session, run_simulation)
 from sentence_transformers import SentenceTransformer
 
@@ -90,38 +90,53 @@ if mode == "📖 SOP 智慧問答":
 
 elif mode == "🩺 臨床情境模擬":
     st.subheader("🩺 互動式臨床情境模擬")
-    st.caption(CASE["title"] + "；虛構案例，僅供教育測試")
-    if st.button("重新開始新案例"):
-        st.session_state.simulation = new_session()
+    case_options = list(CASES)
+    selected_case = st.selectbox(
+        "選擇訓練案例",
+        options=case_options,
+        format_func=lambda c: f"{c}｜{CASES[c]['title']}",
+        index=case_options.index(st.session_state.simulation["case_id"]),
+        key="case_selector",
+    )
+    if selected_case != st.session_state.simulation["case_id"]:
+        st.session_state.simulation = new_session(selected_case)
+        st.rerun()
+    case = get_case(selected_case)
+    st.caption(f"{case['title']}｜虛構教學案例")
+    st.info(case["source_note"])
+    if st.button("重新開始目前案例"):
+        st.session_state.simulation = new_session(selected_case)
         st.rerun()
     session = st.session_state.simulation
     st.caption(f"Session：{session['id']} · 已回答 {sum(x['role']=='trainee' for x in session['dialogue'])}/6 回合")
     with st.chat_message("assistant"):
-        st.write(CASE["intro"])
+        st.write(case["intro"])
     for turn in session["dialogue"]:
         with st.chat_message("user" if turn["role"] == "trainee" else "assistant"):
             st.write(turn["text"])
     if session["finished"]:
-        st.success("本次案例已結束，前往「學習報告」查看評分，或開始新案例。")
+        st.success("本次案例已結束，前往『學習報告』查看評分，或重新開始。")
     answer = st.chat_input("請輸入你會如何詢問或處理…", disabled=session["finished"])
     if answer:
         if not client:
-            st.error("請先由管理員設定 API Key。")
+            st.error("請先設定 API Key。")
         else:
             with st.spinner("分析回答並更新情境…"):
                 try:
                     run_simulation(client, session, answer)
                     st.rerun()
                 except Exception as exc:
-                    st.error("無法完成此回合，狀態未更新。請確認 API 狀態後再嘗試。")
+                    st.error("本回合失敗，狀態未更新。請確認 Gemini API 狀態。")
                     st.caption(str(exc)[:350])
     if not session["finished"] and session["dialogue"]:
         if st.button("結束練習並查看報告"):
             session["finished"] = True
-            st.success("本次練習已結束，請切換至「學習報告」。")
+            st.success("已結束，請切換到學習報告。")
 
 else:
     st.subheader("📊 臨床情境學習報告")
+    current_case = get_case(st.session_state.simulation["case_id"])
+    st.caption(f"目前案例：{current_case['id']}｜{current_case['title']}")
     report = evaluate_trainee(st.session_state.simulation)
     if not report["details"]:
         st.info("請先至「臨床情境模擬」完成至少一輪作答。")
@@ -138,5 +153,5 @@ else:
         st.info(report["note"])
         st.write("**訓練建議**")
         missed = [d["item"] for d in report["details"] if not d["completed"]]
-        st.write("建議補強：" + "、".join(missed) if missed else "四項學習重點均有提及，仍需人工核對內容與實際操作。")
+        st.write("建議補強：" + "、".join(missed) if missed else "各項學習重點均有提及，仍需人工核對內容與實際操作。")
         st.caption("此為固定原型規準及 LLM 行為辨識結果，尚未完成與 ACR／ESUR 的逐項人工驗證。")

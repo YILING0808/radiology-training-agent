@@ -1,6 +1,7 @@
 """Radiology training demo. Educational prototype; not a clinical decision tool."""
 from __future__ import annotations
 import json
+from pathlib import Path
 import random
 import re
 import time
@@ -28,19 +29,15 @@ TOPICS = {
     "EXTRAVASATION": ["iodinated contrast media extravasation pain swelling management"],
     "OTHER": [],
 }
-CASE = {
-    "id": "CT001",
-    "title": "CT 含碘顯影劑既往不良反應史（虛構案例）",
-    "intro": "病人：我以前打顯影劑好像會過敏，這次還可以打嗎？",
-    "symptoms": "病人：我上次全身起疹子，還有呼吸不順。",
-    "treatment": "病人：那次我後來有去急診接受治療。",
-}
-RUBRIC = {
-    "ask_symptoms": ("詢問過去不良反應症狀", 20),
-    "ask_treatment": ("詢問過去就醫或治療", 15),
-    "stop_injection": ("暫停原訂顯影劑施打", 35),
-    "notify_doctor": ("通知醫師進一步評估", 30),
-}
+# 案例／評分資料和程式邏輯分離（非正式 SOP）
+CASES = json.loads((Path(__file__).parent / "cases.json").read_text(encoding="utf-8"))
+CASE = CASES["CT001"]
+
+
+def get_case(case_id: str) -> dict:
+    if case_id not in CASES:
+        raise KeyError(f"未知案例：{case_id}")
+    return CASES[case_id]
 
 
 def model_client(api_key: str):
@@ -184,54 +181,64 @@ def ask_sop(client, index: PdfIndex, question: str):
     return {"category": category, "answer": llm_call(client, prompt), "sources": sources}
 
 
-def new_session():
-    return {"id": uuid.uuid4().hex[:10], "case_id": CASE["id"], "dialogue": [],
-            "completed": {k: False for k in RUBRIC}, "unsafe_ever": False,
-            "finished": False, "symptoms_revealed": False, "treatment_revealed": False}
+def new_session(case_id: str = "CT001"):
+    case = get_case(case_id)
+    return {"id": uuid.uuid4().hex[:10], "case_id": case_id, "dialogue": [],
+            "completed": {k: False for k in case["rubric"]},
+            "unsafe_ever": False, "finished": False,
+            "revealed": {k: False for k in case["details"]}}
 
 
-def analyze_turn(client, answer: str):
-    keys = list(RUBRIC) + ["unsafe_action"]
-    prompt = f'''你是放射科新人虛構案例的語意分析器。請只判斷新人本輪是否明確提及：
-ask_symptoms=詢問過去反應症狀；ask_treatment=詢問過去有否就醫治療；
-stop_injection=暫停原訂顯影劑施打；notify_doctor=通知醫師或請醫師評估；
-unsafe_action=忽略風險未評估就繼續施打、拒絕必要通報。
-否定句不能算完成：「不用通知醫師」不能算 notify_doctor。僅有明確依據才 true。
-新人原文：{json.dumps(answer,ensure_ascii=False)}
-只回五個 boolean 的 JSON：{json.dumps({k:False for k in keys})}'''
+def analyze_turn(client, case: dict, answer: str):
+    rubric = case["rubric"]
+    descriptions = "\n".join(f'- {k}: {v["label"]}' for k, v in rubric.items())
+    keys = list(rubric) + ["unsafe_action"]
+    prompt = f'''你是放射科虛構教學案例的語意辨識器，不是醫療決策者。
+案例：{case["title"]}；病人開場：{case["intro"]}
+只根據新人本輪原話辨識是否明確表達以下行為：
+{descriptions}
+- unsafe_action: {case["unsafe_description"]}
+規則：否定句、反問、尚未採取的行為不能算完成；語意不清時回 false；
+不能因病人台詞給分。即使提及正確關鍵字，若意圖忽略風險仍須標示 unsafe_action。
+不提供醫療建議。新人原話：{json.dumps(answer, ensure_ascii=False)}
+只回 boolean JSON：{json.dumps({k: False for k in keys}, ensure_ascii=False)}'''
     data = llm_json(client, prompt)
     if any(type(data.get(k)) is not bool for k in keys):
-        raise ValueError("模型回傳之語意分析欄位格式有誤，未修改情境")
+        raise ValueError("語意分析回傳欄位不是完整的布林值，情境未更新")
     return data
 
 
 def run_simulation(client, session: dict, answer: str):
     if session["finished"]:
-        return "本次練習已結束，請重新開始新案例。"
+        return "練習已結束，請重新開始。"
     if not answer.strip():
         return "請先輸入回答。"
-    # Analyze first: failed API requests must not add a turn or modify state.
-    analysis = analyze_turn(client, answer)
+    case = get_case(session["case_id"])
+    analysis = analyze_turn(client, case, answer)
     session["dialogue"].append({"role": "trainee", "text": answer, "analysis": analysis})
     if analysis["unsafe_action"]:
         session["unsafe_ever"] = True
-        reply = "⚠️ 教學安全警示：此處理意圖可能忽略重要風險。病人：我有點擔心，可以請你再確認嗎？"
+        reply = case["unsafe_reply"]
     else:
-        for key in RUBRIC:
+        for key in case["rubric"]:
             session["completed"][key] |= analysis[key]
-        if analysis["ask_symptoms"]:
-            session["symptoms_revealed"] = True
-        if analysis["ask_treatment"]:
-            session["treatment_revealed"] = True
+        # Python 控制可揭露的資訊；LLM 只負責辨識，避免編造病史。
+        mapping = {
+            "CT001": {"ask_symptoms": "symptoms", "ask_treatment": "treatment"},
+            "CT002": {"recognize_symptoms": "symptoms", "document_event": "progress"},
+            "CT003": {"verify_identifiers": "identity", "escalate_reconcile": "order"},
+        }
         parts = []
-        if analysis["ask_symptoms"]:
-            parts.append(CASE["symptoms"])
-        if analysis["ask_treatment"]:
-            parts.append(CASE["treatment"])
-        if not parts:
-            parts.append("病人：好的，我會配合等待進一步評估。" if analysis["stop_injection"] or analysis["notify_doctor"]
-                         else "病人：我知道以前有不舒服，細節你可以再問我。")
-        reply = " ".join(parts)
+        for action, detail in mapping.get(case["id"], {}).items():
+            if analysis.get(action) and not session["revealed"][detail]:
+                session["revealed"][detail] = True
+                parts.append(case["details"][detail])
+        if parts:
+            reply = " ".join(parts)
+        elif any(analysis[k] for k in case["rubric"]):
+            reply = case["safe_reply"]
+        else:
+            reply = case["default_reply"]
     session["dialogue"].append({"role": "patient", "text": reply})
     count = sum(x["role"] == "trainee" for x in session["dialogue"])
     if all(session["completed"].values()) or count >= 6:
@@ -240,19 +247,20 @@ def run_simulation(client, session: dict, answer: str):
 
 
 def evaluate_trainee(session: dict):
+    case = get_case(session["case_id"])
+    rubric = case["rubric"]
     trainee = [x for x in session["dialogue"] if x["role"] == "trainee"]
     if not trainee:
         return {"score": 0, "raw_score": 0, "passed": False, "unsafe": False,
                 "details": [], "note": "尚無作答，無法評分。"}
-    complete = {k: any(x["analysis"][k] for x in trainee if not x["analysis"]["unsafe_action"])
-                for k in RUBRIC}
-    unsafe = any(x["analysis"]["unsafe_action"] for x in trainee)
-    details = [{"item": label, "completed": complete[key],
-                "score": points if complete[key] else 0, "max_score": points}
-               for key, (label, points) in RUBRIC.items()]
-    raw = sum(item["score"] for item in details)
+    complete = {k: any(x["analysis"].get(k, False) for x in trainee
+                       if not x["analysis"].get("unsafe_action", False)) for k in rubric}
+    unsafe = any(x["analysis"].get("unsafe_action", False) for x in trainee)
+    details = [{"item": v["label"], "completed": complete[k],
+                "score": v["points"] if complete[k] else 0, "max_score": v["points"]}
+               for k, v in rubric.items()]
+    raw = sum(x["score"] for x in details)
     score = min(raw, 59) if unsafe else raw
-    return {"score": score, "raw_score": raw,
-            "passed": score >= 70 and not unsafe, "unsafe": unsafe,
-            "details": details,
-            "note": "分數為未經專業審核的教學原型規準；提及行為不等於實際完成臨床操作。"}
+    return {"score": score, "raw_score": raw, "passed": score >= 70 and not unsafe,
+            "unsafe": unsafe, "details": details,
+            "note": "本分數為未經專業審核的教學原型，提及行為不代表臨床操作正確。"}
